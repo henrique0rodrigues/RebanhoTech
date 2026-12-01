@@ -1,7 +1,7 @@
 from datetime import date
 from django import forms
 from django.contrib.auth.models import User
-from .models import Movimentacao, Anuncio, Negociacao
+from .models import Movimentacao, Anuncio, Negociacao, MensagemNegociacao
 from rebanho.models import Animal, Propriedade
 
 
@@ -60,7 +60,10 @@ class MovimentacaoForm(forms.ModelForm):
             'animal': forms.Select(attrs={'class': 'form-select'}),
             'origem': forms.Select(attrs={'class': 'form-select'}),
             'destino': forms.Select(attrs={'class': 'form-select'}),
-            'data_movimentacao': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'data_movimentacao': forms.DateInput(
+                format='%d/%m/%Y',
+                attrs={'class': 'form-control date-br', 'placeholder': 'dd/mm/aaaa', 'maxlength': '10', 'autocomplete': 'off'}
+            ),
             'motivo': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ex: Venda, Manejo de pastagem, Reprodução'}),
         }
 
@@ -68,6 +71,7 @@ class MovimentacaoForm(forms.ModelForm):
         user = kwargs.pop('user', None)
         animal = kwargs.pop('animal', None)
         super().__init__(*args, **kwargs)
+        self.fields['data_movimentacao'].input_formats = ['%d/%m/%Y', '%Y-%m-%d']
 
         if user and not user.is_superuser:
             # Animal deve pertencer a uma propriedade do usuário
@@ -164,3 +168,22 @@ class NegociacaoForm(forms.ModelForm):
         if valor is not None and valor <= 0:
             raise forms.ValidationError('O valor proposto deve ser maior que zero.')
         return valor
+
+
+class MensagemNegociacaoForm(forms.ModelForm):
+    class Meta:
+        model = MensagemNegociacao
+        fields = ['conteudo']
+        widgets = {
+            'conteudo': forms.Textarea(attrs={
+                'class': 'form-control',
+                'rows': 2,
+                'placeholder': 'Escreva sua mensagem para negociar pagamento, entrega ou tirar dúvidas...'
+            }),
+        }
+
+    def clean_conteudo(self):
+        conteudo = self.cleaned_data.get('conteudo', '').strip()
+        if not conteudo:
+            raise forms.ValidationError('A mensagem não pode estar vazia.')
+        return conteudo

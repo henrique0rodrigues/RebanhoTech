@@ -40,7 +40,21 @@ _render_host = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
 if _render_host:
     ALLOWED_HOSTS.append(_render_host)
 
-CSRF_TRUSTED_ORIGINS = [f'https://{host}' for host in ALLOWED_HOSTS if host not in ('localhost', '127.0.0.1', 'testserver')]
+# No Google Cloud Run, a variável K_SERVICE é definida automaticamente.
+if os.environ.get('K_SERVICE'):
+    ALLOWED_HOSTS.append('.run.app')
+
+CSRF_TRUSTED_ORIGINS = []
+for host in ALLOWED_HOSTS:
+    if host in ('localhost', '127.0.0.1', 'testserver', '*'):
+        continue
+    if host.startswith('.'):
+        CSRF_TRUSTED_ORIGINS.append(f'https://*{host}')
+    else:
+        CSRF_TRUSTED_ORIGINS.append(f'https://{host}')
+
+# Necessário atrás de proxy reverso HTTPS (Cloud Run, Render, etc.)
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 
 # Application definition
@@ -157,6 +171,7 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+STATICFILES_DIRS = [BASE_DIR / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STORAGES = {
     'default': {

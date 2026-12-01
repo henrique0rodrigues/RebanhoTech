@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Movimentacao, Anuncio, Negociacao, Notificacao
+from .models import Movimentacao, Anuncio, Negociacao, Notificacao, MensagemNegociacao
 
 class NegociacaoInline(admin.TabularInline):
     model = Negociacao
@@ -29,3 +29,10 @@ class NotificacaoAdmin(admin.ModelAdmin):
     list_display = ('usuario', 'titulo', 'lida', 'data_criacao')
     search_fields = ('usuario__username', 'titulo')
     list_filter = ('lida', 'data_criacao')
+
+
+@admin.register(MensagemNegociacao)
+class MensagemNegociacaoAdmin(admin.ModelAdmin):
+    list_display = ('negociacao', 'remetente', 'data_envio')
+    search_fields = ('remetente__username', 'conteudo')
+    list_filter = ('data_envio',)

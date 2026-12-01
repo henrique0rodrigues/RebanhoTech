@@ -10,9 +10,10 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
-from .forms import AnuncioForm, MovimentacaoForm, NegociacaoForm, UserRegisterForm
-from .models import Anuncio, Movimentacao, Negociacao, Notificacao
+from .forms import AnuncioForm, MensagemNegociacaoForm, MovimentacaoForm, NegociacaoForm, UserRegisterForm
+from .models import Anuncio, MensagemNegociacao, Movimentacao, Negociacao, Notificacao
 from rebanho.models import Animal, Propriedade
 
 
@@ -95,19 +96,12 @@ def dashboard(request):
         .order_by('-data_criacao')[:5]
     )
 
-    # Requisito Desejável: Consumo de API REST Externa (Cotações Econômicas / Financeiras)
-    cotacoes = None
-    try:
-        url = "https://economia.awesomeapi.com.br/last/USD-BRL,EUR-BRL"
-        req = urllib.request.Request(url, headers={'User-Agent': 'RebanhoTech/1.0'})
-        with urllib.request.urlopen(req, timeout=1.5) as resp:
-            data = json.loads(resp.read().decode('utf-8'))
-            cotacoes = {
-                'dolar': data.get('USDBRL', {}),
-                'euro': data.get('EURBRL', {}),
-            }
-    except Exception:
-        cotacoes = None
+    # Propostas em negociação / recentes (recebidas como vendedor ou enviadas como comprador)
+    negociacoes_recentes = (
+        Negociacao.objects.filter(Q(comprador=user) | Q(anuncio__vendedor=user))
+        .select_related('anuncio', 'anuncio__vendedor', 'anuncio__animal', 'comprador')
+        .order_by('-data_proposta')[:8]
+    )
 
     return render(request, 'core/dashboard.html', {
         'total_propriedades': total_propriedades,
@@ -120,7 +114,7 @@ def dashboard(request):
         'racas_dist': racas_dist,
         'ultimas_movimentacoes': ultimas_movimentacoes,
         'ultimas_notificacoes': ultimas_notificacoes,
-        'cotacoes': cotacoes,
+        'negociacoes_recentes': negociacoes_recentes,
     })
 
 
@@ -253,18 +247,19 @@ def anuncio_detail(request, pk):
                 negociacao.status = 'EM_ANDAMENTO'
                 negociacao.save()
 
-                # Notificar o vendedor da proposta recebida
+                # Notificar o vendedor da proposta recebida com link direto para o chat
                 Notificacao.objects.create(
                     usuario=anuncio.vendedor,
                     titulo="Nova Proposta de Compra Recebida!",
                     mensagem=(
                         f"O criador {request.user.first_name or request.user.username} enviou uma proposta de "
                         f"R$ {negociacao.valor_proposto:.2f} para o seu anúncio '{anuncio.titulo}'."
-                    )
+                    ),
+                    link=reverse('negociacao_chat', args=[negociacao.pk]),
                 )
 
-                messages.success(request, f'Sua proposta de R$ {negociacao.valor_proposto:.2f} foi enviada com sucesso ao vendedor!')
-                return redirect('anuncio_detail', pk=anuncio.pk)
+                messages.success(request, f'Sua proposta de R$ {negociacao.valor_proposto:.2f} foi enviada! Use o chat abaixo para conversar com o vendedor.')
+                return redirect('negociacao_chat', pk=negociacao.pk)
             else:
                 messages.error(request, 'Erro ao enviar proposta. Verifique o valor informado.')
         else:
@@ -379,40 +374,83 @@ def minhas_propostas(request):
 
 @login_required
 def aceitar_proposta(request, pk):
-    """Vendedor aceita uma proposta de compra no anúncio."""
+    """Vendedor aceita uma proposta de compra no anúncio, recusando automaticamente as demais."""
     proposta = get_object_or_404(Negociacao, pk=pk, anuncio__vendedor=request.user)
 
     if request.method == 'POST':
         with transaction.atomic():
+            # Bloqueia a linha do anúncio em bancos como PostgreSQL para evitar condição de corrida
+            anuncio = Anuncio.objects.select_for_update().get(pk=proposta.anuncio_id)
+            proposta = Negociacao.objects.select_for_update().get(pk=proposta.pk)
+
+            ja_vendido = (
+                not anuncio.ativo
+                or proposta.status != 'EM_ANDAMENTO'
+                or Negociacao.objects.filter(anuncio__animal=anuncio.animal, status='CONCLUIDA').exists()
+            )
+            if ja_vendido:
+                messages.error(
+                    request,
+                    'Não foi possível aceitar esta proposta: este animal já possui uma negociação concluída ou o anúncio não está mais ativo.'
+                )
+                return redirect('negociacao_chat', pk=proposta.pk)
+
+            # Aceita a proposta escolhida e encerra o(s) anúncio(s) do animal
             proposta.status = 'CONCLUIDA'
             proposta.save(update_fields=['status'])
 
-            anuncio = proposta.anuncio
-            anuncio.ativo = False
-            anuncio.save(update_fields=['ativo'])
+            Anuncio.objects.filter(animal=anuncio.animal, ativo=True).update(ativo=False)
 
-            # Notificar o comprador que a proposta foi aceita
+            # Recusa automaticamente todas as outras propostas em andamento para o mesmo animal/anúncio
+            outras_propostas = list(
+                Negociacao.objects.select_related('comprador', 'anuncio')
+                .filter(anuncio__animal=anuncio.animal, status='EM_ANDAMENTO')
+                .exclude(pk=proposta.pk)
+            )
+            if outras_propostas:
+                Negociacao.objects.filter(pk__in=[p.pk for p in outras_propostas]).update(status='CANCELADA')
+                Notificacao.objects.bulk_create([
+                    Notificacao(
+                        usuario=outra.comprador,
+                        titulo="Proposta Encerrada",
+                        mensagem=(
+                            f"O vendedor aceitou outra proposta para o animal {anuncio.animal.brinco} "
+                            f"no anúncio '{outra.anuncio.titulo}', por isso sua oferta de R$ {outra.valor_proposto:.2f} foi encerrada."
+                        ),
+                        link=reverse('negociacao_chat', args=[outra.pk]),
+                    )
+                    for outra in outras_propostas
+                ])
+
+            # Notificar o comprador vencedor com link direto para o chat
             Notificacao.objects.create(
                 usuario=proposta.comprador,
                 titulo="Proposta Aceita!",
                 mensagem=(
                     f"Parabéns! Sua proposta de R$ {proposta.valor_proposto:.2f} no anúncio '{anuncio.titulo}' "
-                    f"foi ACEITA pelo vendedor {request.user.first_name or request.user.username}. Entre em contato para finalizar a entrega."
-                )
+                    f"foi ACEITA pelo vendedor {request.user.first_name or request.user.username}. Acesse o chat para combinar a entrega."
+                ),
+                link=reverse('negociacao_chat', args=[proposta.pk]),
             )
 
-        messages.success(request, f'Proposta de R$ {proposta.valor_proposto:.2f} aceita! O anúncio foi marcado como finalizado.')
-        return redirect('anuncio_detail', pk=proposta.anuncio.pk)
+        qtd_recusadas = len(outras_propostas)
+        extra_msg = f' As outras {qtd_recusadas} proposta(s) pendente(s) foram recusadas automaticamente.' if qtd_recusadas else ''
+        messages.success(request, f'Proposta de R$ {proposta.valor_proposto:.2f} aceita! O anúncio foi finalizado.{extra_msg}')
+        return redirect('negociacao_chat', pk=proposta.pk)
 
-    return redirect('anuncio_detail', pk=proposta.anuncio.pk)
+    return redirect('negociacao_chat', pk=proposta.pk)
 
 
 @login_required
 def recusar_proposta(request, pk):
-    """Vendedor recusa ou cancela uma proposta de compra."""
+    """Vendedor recusa ou cancela uma proposta de compra em andamento."""
     proposta = get_object_or_404(Negociacao, pk=pk, anuncio__vendedor=request.user)
 
     if request.method == 'POST':
+        if proposta.status != 'EM_ANDAMENTO':
+            messages.warning(request, 'Apenas propostas em andamento podem ser recusadas.')
+            return redirect('negociacao_chat', pk=proposta.pk)
+
         proposta.status = 'CANCELADA'
         proposta.save(update_fields=['status'])
 
@@ -423,13 +461,62 @@ def recusar_proposta(request, pk):
             mensagem=(
                 f"Sua proposta de R$ {proposta.valor_proposto:.2f} no anúncio '{proposta.anuncio.titulo}' "
                 f"foi recusada pelo vendedor."
-            )
+            ),
+            link=reverse('negociacao_chat', args=[proposta.pk]),
         )
 
         messages.info(request, f'Proposta de {proposta.comprador.username} recusada.')
-        return redirect('anuncio_detail', pk=proposta.anuncio.pk)
+        return redirect('negociacao_chat', pk=proposta.pk)
 
-    return redirect('anuncio_detail', pk=proposta.anuncio.pk)
+    return redirect('negociacao_chat', pk=proposta.pk)
+
+
+@login_required
+def negociacao_chat(request, pk):
+    """Sala de chat direta entre comprador e vendedor sobre uma negociação."""
+    negociacao = get_object_or_404(
+        Negociacao.objects.select_related('anuncio', 'anuncio__vendedor', 'anuncio__animal', 'anuncio__animal__propriedade', 'comprador'),
+        pk=pk
+    )
+
+    if request.user != negociacao.comprador and request.user != negociacao.anuncio.vendedor:
+        messages.error(request, 'Você não tem permissão para acessar esta negociação.')
+        return redirect('anuncio_list')
+
+    # Marca como lidas as notificações referentes a este chat para o usuário atual
+    Notificacao.objects.filter(usuario=request.user, link=request.path, lida=False).update(lida=True)
+
+    if request.method == 'POST':
+        form = MensagemNegociacaoForm(request.POST)
+        if form.is_valid():
+            msg = form.save(commit=False)
+            msg.negociacao = negociacao
+            msg.remetente = request.user
+            msg.save()
+
+            destinatario = negociacao.anuncio.vendedor if request.user == negociacao.comprador else negociacao.comprador
+            Notificacao.objects.create(
+                usuario=destinatario,
+                titulo=f"Nova mensagem no anúncio '{negociacao.anuncio.titulo}'",
+                mensagem=f"{request.user.first_name or request.user.username}: {msg.conteudo[:100]}",
+                link=reverse('negociacao_chat', args=[negociacao.pk]),
+            )
+            return redirect('negociacao_chat', pk=negociacao.pk)
+        else:
+            messages.error(request, 'Não foi possível enviar a mensagem.')
+    else:
+        form = MensagemNegociacaoForm()
+
+    mensagens_chat = negociacao.mensagens.select_related('remetente').order_by('data_envio')
+    outro_usuario = negociacao.anuncio.vendedor if request.user == negociacao.comprador else negociacao.comprador
+
+    return render(request, 'core/negociacao_chat.html', {
+        'negociacao': negociacao,
+        'anuncio': negociacao.anuncio,
+        'mensagens_chat': mensagens_chat,
+        'form': form,
+        'outro_usuario': outro_usuario,
+    })
 
 
 # ==========================================
@@ -454,6 +541,18 @@ def notificacao_marcar_lida(request, pk):
     notificacao = get_object_or_404(Notificacao, pk=pk, usuario=request.user)
     notificacao.lida = True
     notificacao.save(update_fields=['lida'])
+    return redirect('notificacao_list')
+
+
+@login_required
+def notificacao_acessar(request, pk):
+    """Marca a notificação como lida e redireciona para o link da negociação/anúncio."""
+    notificacao = get_object_or_404(Notificacao, pk=pk, usuario=request.user)
+    if not notificacao.lida:
+        notificacao.lida = True
+        notificacao.save(update_fields=['lida'])
+    if notificacao.link:
+        return redirect(notificacao.link)
     return redirect('notificacao_list')
 
 

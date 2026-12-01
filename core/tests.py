@@ -4,7 +4,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 
 from .forms import MovimentacaoForm
-from .models import Anuncio, Movimentacao, Negociacao, Notificacao
+from .models import Anuncio, MensagemNegociacao, Movimentacao, Negociacao, Notificacao
 from rebanho.models import Animal, Propriedade
 
 
@@ -147,3 +147,67 @@ class CoreAppTests(TestCase):
         data_stats = resp_stats.json()
         self.assertIn('total_animais', data_stats)
         self.assertIn('total_propriedades', data_stats)
+
+    def test_chat_negociacao_e_link_notificacao(self):
+        proposta = Negociacao.objects.create(
+            anuncio=self.anuncio,
+            comprador=self.comprador,
+            valor_proposto=2400.00,
+            status='EM_ANDAMENTO'
+        )
+
+        # Comprador envia mensagem no chat
+        client = Client()
+        client.login(username='comprador1', password='senha123')
+        chat_url = reverse('negociacao_chat', args=[proposta.id])
+
+        resp = client.post(chat_url, {'conteudo': 'Aceita entrega em Petrolina?'})
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(MensagemNegociacao.objects.filter(negociacao=proposta, remetente=self.comprador).exists())
+
+        # Vendedor recebe notificação com link para o chat
+        notif = Notificacao.objects.filter(usuario=self.vendedor, lida=False).first()
+        self.assertIsNotNone(notif)
+        self.assertEqual(notif.link, chat_url)
+
+        # Vendedor acessa a notificação e é redirecionado ao chat (marcando como lida)
+        client_vendedor = Client()
+        client_vendedor.login(username='vendedor1', password='senha123')
+        resp_acesso = client_vendedor.get(reverse('notificacao_acessar', args=[notif.id]))
+        self.assertRedirects(resp_acesso, chat_url)
+        notif.refresh_from_db()
+        self.assertTrue(notif.lida)
+
+    def test_conflito_aceitar_proposta_recusa_demais_e_bloqueia_segunda_aceitacao(self):
+        comprador2 = User.objects.create_user(username='comprador2', email='c2@teste.com', password='senha123')
+        proposta1 = Negociacao.objects.create(
+            anuncio=self.anuncio,
+            comprador=self.comprador,
+            valor_proposto=2300.00,
+            status='EM_ANDAMENTO'
+        )
+        proposta2 = Negociacao.objects.create(
+            anuncio=self.anuncio,
+            comprador=comprador2,
+            valor_proposto=2100.00,
+            status='EM_ANDAMENTO'
+        )
+
+        client = Client()
+        client.login(username='vendedor1', password='senha123')
+
+        # Aceita a proposta 1
+        client.post(reverse('aceitar_proposta', args=[proposta1.id]))
+        proposta1.refresh_from_db()
+        proposta2.refresh_from_db()
+        self.anuncio.refresh_from_db()
+
+        self.assertEqual(proposta1.status, 'CONCLUIDA')
+        self.assertEqual(proposta2.status, 'CANCELADA')
+        self.assertFalse(self.anuncio.ativo)
+        self.assertTrue(Notificacao.objects.filter(usuario=comprador2, titulo='Proposta Encerrada').exists())
+
+        # Tentar aceitar a proposta 2 depois não deve funcionar
+        client.post(reverse('aceitar_proposta', args=[proposta2.id]))
+        proposta2.refresh_from_db()
+        self.assertEqual(proposta2.status, 'CANCELADA')

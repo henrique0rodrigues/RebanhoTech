@@ -57,8 +57,11 @@
                                     </span>
                                 {% endif %}
                             </td>
-                            <td><span class="text-muted small">{{ p.data_proposta|naturaltime }}</span></td>
+                            <td><span class="text-muted small">Há {{ p.data_proposta|timesince }}</span></td>
                             <td class="text-end pe-4">
+                                <a href="{% url 'negociacao_chat' p.pk %}" class="btn btn-sm btn-success me-1" title="Abrir Chat">
+                                    <i class="bi bi-chat-dots me-1"></i> Chat
+                                </a>
                                 <a href="{% url 'anuncio_detail' p.anuncio.pk %}" class="btn btn-sm btn-outline-info" title="Ver Anúncio">
                                     <i class="bi bi-eye"></i>
                                 </a>

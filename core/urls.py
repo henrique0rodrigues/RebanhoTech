@@ -20,9 +20,11 @@ urlpatterns = [
     path('marketplace/minhas-propostas/', views.minhas_propostas, name='minhas_propostas'),
     path('marketplace/proposta/<int:pk>/aceitar/', views.aceitar_proposta, name='aceitar_proposta'),
     path('marketplace/proposta/<int:pk>/recusar/', views.recusar_proposta, name='recusar_proposta'),
+    path('marketplace/negociacao/<int:pk>/chat/', views.negociacao_chat, name='negociacao_chat'),
 
     # Notificações
     path('notificacoes/', views.notificacao_list, name='notificacao_list'),
+    path('notificacoes/<int:pk>/acessar/', views.notificacao_acessar, name='notificacao_acessar'),
     path('notificacoes/<int:pk>/marcar-lida/', views.notificacao_marcar_lida, name='notificacao_marcar_lida'),
     path('notificacoes/marcar-todas-lidas/', views.notificacoes_marcar_todas_lidas, name='notificacoes_marcar_todas_lidas'),
 

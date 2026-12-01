@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+.env
+.git/
+.gitignore
+db.sqlite3
+staticfiles/
+*.pdf
+gerar_pdf_manual.py
+credenciais.txt

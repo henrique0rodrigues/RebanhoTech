@@ -59,6 +59,7 @@ class Notificacao(models.Model):
     usuario = models.ForeignKey(User, on_delete=models.CASCADE, verbose_name="Usuário")
     titulo = models.CharField(max_length=100, verbose_name="Título")
     mensagem = models.TextField(verbose_name="Mensagem")
+    link = models.CharField(max_length=255, blank=True, null=True, verbose_name="Link de Ação")
     lida = models.BooleanField(default=False, verbose_name="Lida")
     data_criacao = models.DateTimeField(auto_now_add=True, verbose_name="Data de Criação")
 
@@ -68,3 +69,18 @@ class Notificacao(models.Model):
 
     def __str__(self):
         return f"Notificação para {self.usuario.username} - {self.titulo}"
+
+
+class MensagemNegociacao(models.Model):
+    negociacao = models.ForeignKey(Negociacao, on_delete=models.CASCADE, related_name='mensagens', verbose_name="Negociação")
+    remetente = models.ForeignKey(User, on_delete=models.CASCADE, verbose_name="Remetente")
+    conteudo = models.TextField(verbose_name="Mensagem")
+    data_envio = models.DateTimeField(auto_now_add=True, verbose_name="Data de Envio")
+
+    class Meta:
+        verbose_name = "Mensagem de Negociação"
+        verbose_name_plural = "Mensagens de Negociação"
+        ordering = ['data_envio']
+
+    def __str__(self):
+        return f"{self.remetente.username} em Negociação #{self.negociacao.id}"

@@ -3,6 +3,24 @@ from django import forms
 from .models import Propriedade, Animal, Pesagem, Vacinacao, Reproducao
 
 
+def _date_widget():
+    return forms.DateInput(
+        format='%d/%m/%Y',
+        attrs={
+            'class': 'form-control date-br',
+            'placeholder': 'dd/mm/aaaa',
+            'maxlength': '10',
+            'autocomplete': 'off',
+        }
+    )
+
+
+def _configure_date_fields(form):
+    for field in form.fields.values():
+        if isinstance(field, forms.DateField):
+            field.input_formats = ['%d/%m/%Y', '%Y-%m-%d']
+
+
 class PropriedadeForm(forms.ModelForm):
     class Meta:
         model = Propriedade
@@ -35,7 +53,7 @@ class AnimalForm(forms.ModelForm):
             'brinco': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ex: BR1001'}),
             'raca': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ex: Santa Inês, Dorper, Nelore'}),
             'sexo': forms.Select(attrs={'class': 'form-select'}),
-            'data_nascimento': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'data_nascimento': _date_widget(),
             'propriedade': forms.Select(attrs={'class': 'form-select'}),
             'pai': forms.Select(attrs={'class': 'form-select'}),
             'mae': forms.Select(attrs={'class': 'form-select'}),
@@ -44,6 +62,7 @@ class AnimalForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         user = kwargs.pop('user', None)
         super().__init__(*args, **kwargs)
+        _configure_date_fields(self)
         if user:
             # Filtra apenas propriedades do usuário logado (a menos que seja superusuário)
             if not user.is_superuser:
@@ -103,13 +122,14 @@ class PesagemForm(forms.ModelForm):
         widgets = {
             'animal': forms.Select(attrs={'class': 'form-select'}),
             'peso_kg': forms.NumberInput(attrs={'class': 'form-control', 'placeholder': 'Ex: 45.50', 'step': '0.01'}),
-            'data_pesagem': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'data_pesagem': _date_widget(),
         }
 
     def __init__(self, *args, **kwargs):
         user = kwargs.pop('user', None)
         animal = kwargs.pop('animal', None)
         super().__init__(*args, **kwargs)
+        _configure_date_fields(self)
         if user and not user.is_superuser:
             self.fields['animal'].queryset = Animal.objects.filter(propriedade__criador=user)
         if animal:
@@ -144,14 +164,15 @@ class VacinacaoForm(forms.ModelForm):
         widgets = {
             'animal': forms.Select(attrs={'class': 'form-select'}),
             'vacina': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ex: Clostridiose, Raiva, Aftosa'}),
-            'data_aplicacao': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
-            'proxima_dose': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'data_aplicacao': _date_widget(),
+            'proxima_dose': _date_widget(),
         }
 
     def __init__(self, *args, **kwargs):
         user = kwargs.pop('user', None)
         animal = kwargs.pop('animal', None)
         super().__init__(*args, **kwargs)
+        _configure_date_fields(self)
         if user and not user.is_superuser:
             self.fields['animal'].queryset = Animal.objects.filter(propriedade__criador=user)
         if animal:
@@ -184,8 +205,8 @@ class ReproducaoForm(forms.ModelForm):
         fields = ['matriz', 'data_cobertura', 'data_parto', 'qtd_crias', 'observacao']
         widgets = {
             'matriz': forms.Select(attrs={'class': 'form-select'}),
-            'data_cobertura': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
-            'data_parto': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'data_cobertura': _date_widget(),
+            'data_parto': _date_widget(),
             'qtd_crias': forms.NumberInput(attrs={'class': 'form-control', 'min': '1'}),
             'observacao': forms.Textarea(attrs={'class': 'form-control', 'rows': 3, 'placeholder': 'Observações do parto, intercorrências, etc.'}),
         }
@@ -194,6 +215,7 @@ class ReproducaoForm(forms.ModelForm):
         user = kwargs.pop('user', None)
         matriz = kwargs.pop('matriz', None)
         super().__init__(*args, **kwargs)
+        _configure_date_fields(self)
         qs = Animal.objects.filter(sexo='F')
         if user and not user.is_superuser:
             qs = qs.filter(propriedade__criador=user)

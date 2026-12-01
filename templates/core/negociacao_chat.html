@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Chat da Negociação #{{ negociacao.pk }} - RebanhoTech{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+    <div>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-1 small">
+                <li class="breadcrumb-item"><a href="{% url 'dashboard' %}" class="text-decoration-none">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="{% url 'anuncio_detail' anuncio.pk %}" class="text-decoration-none">{{ anuncio.titulo|truncatechars:35 }}</a></li>
+                <li class="breadcrumb-item active" aria-current="page">Chat da Negociação</li>
+            </ol>
+        </nav>
+        <h2 class="fw-bold mb-0"><i class="bi bi-chat-dots-fill text-success me-2"></i>Negociação com {{ outro_usuario.first_name|default:outro_usuario.username }}</h2>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'anuncio_detail' anuncio.pk %}" class="btn btn-outline-success">
+            <i class="bi bi-shop me-1"></i> Ver Anúncio Completo
+        </a>
+        <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i> Voltar ao Dashboard
+        </a>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Coluna Esquerda: Resumo do Anúncio, Proposta e Ações -->
+    <div class="col-lg-4">
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-bold"><i class="bi bi-receipt me-2 text-primary"></i>Resumo da Proposta</h6>
+                {% if negociacao.status == 'EM_ANDAMENTO' %}
+                    <span class="badge bg-warning-subtle text-dark border">Em Andamento</span>
+                {% elif negociacao.status == 'CONCLUIDA' %}
+                    <span class="badge bg-success">Aceita / Concluída</span>
+                {% else %}
+                    <span class="badge bg-secondary">Recusada</span>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                <h6 class="fw-bold text-dark mb-1">{{ anuncio.titulo }}</h6>
+                <p class="text-muted small mb-3">
+                    Animal: <strong>{{ anuncio.animal.brinco }}</strong> ({{ anuncio.animal.raca }}) &bull; {{ anuncio.animal.propriedade.cidade }}/{{ anuncio.animal.propriedade.estado }}
+                </p>
+
+                <ul class="list-group list-group-flush small mb-3">
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Preço do Anúncio:</span>
+                        <span class="fw-semibold">R$ {{ anuncio.preco|intcomma }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Valor Proposto:</span>
+                        <span class="fw-bold text-success fs-6">R$ {{ negociacao.valor_proposto|intcomma }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Vendedor:</span>
+                        <span class="fw-semibold">{{ anuncio.vendedor.first_name|default:anuncio.vendedor.username }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Comprador:</span>
+                        <span class="fw-semibold">{{ negociacao.comprador.first_name|default:negociacao.comprador.username }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between px-0">
+                        <span class="text-muted">Data da Proposta:</span>
+                        <span>{{ negociacao.data_proposta|date:"d/m/Y H:i" }}</span>
+                    </li>
+                </ul>
+
+                {% if user == anuncio.vendedor and negociacao.status == 'EM_ANDAMENTO' and anuncio.ativo %}
+                    <div class="d-grid gap-2 mt-3 pt-3 border-top">
+                        <form method="post" action="{% url 'aceitar_proposta' negociacao.pk %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-success w-100 fw-semibold">
+                                <i class="bi bi-check-circle me-1"></i> Aceitar Proposta
+                            </button>
+                        </form>
+                        <form method="post" action="{% url 'recusar_proposta' negociacao.pk %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-danger w-100">
+                                <i class="bi bi-x-circle me-1"></i> Recusar Proposta
+                            </button>
+                        </form>
+                    </div>
+                {% endif %}
+
+                {% if negociacao.status == 'CONCLUIDA' %}
+                    <div class="alert alert-success py-2 small mb-0 mt-3">
+                        <i class="bi bi-check-circle-fill me-1"></i>
+                        Negócio fechado! Utilize o chat ao lado para combinar detalhes da entrega e pagamento.
+                    </div>
+                {% elif negociacao.status == 'CANCELADA' %}
+                    <div class="alert alert-secondary py-2 small mb-0 mt-3">
+                        <i class="bi bi-info-circle-fill me-1"></i>
+                        Esta proposta foi recusada, mas o histórico de mensagens permanece disponível.
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Coluna Direita: Mensagens do Chat -->
+    <div class="col-lg-8">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-bold">
+                    <i class="bi bi-chat-left-text me-2 text-success"></i>Conversa Direta
+                </h6>
+                <span class="text-muted small">{{ mensagens_chat.count }} mensagen(s)</span>
+            </div>
+
+            <div class="card-body p-4" id="chatBox" style="height: 400px; overflow-y: auto; background-color: #f8f9fa;">
+                {% for m in mensagens_chat %}
+                    {% if m.remetente == user %}
+                        <div class="d-flex justify-content-end mb-3">
+                            <div class="bg-success text-white rounded-4 px-3 py-2 shadow-sm" style="max-width: 75%;">
+                                <div class="small fw-semibold opacity-75 mb-1">Você &bull; {{ m.data_envio|date:"d/m H:i" }}</div>
+                                <div style="white-space: pre-line;">{{ m.conteudo }}</div>
+                            </div>
+                        </div>
+                    {% else %}
+                        <div class="d-flex justify-content-start mb-3">
+                            <div class="bg-white text-dark border rounded-4 px-3 py-2 shadow-sm" style="max-width: 75%;">
+                                <div class="small fw-semibold text-success mb-1">{{ m.remetente.first_name|default:m.remetente.username }} &bull; {{ m.data_envio|date:"d/m H:i" }}</div>
+                                <div style="white-space: pre-line;">{{ m.conteudo }}</div>
+                            </div>
+                        </div>
+                    {% endif %}
+                {% empty %}
+                    <div class="text-center text-muted py-5 my-4">
+                        <i class="bi bi-chat-square-dots display-4 d-block mb-3 opacity-50"></i>
+                        <h6 class="fw-bold">Nenhuma mensagem enviada ainda</h6>
+                        <p class="small mb-0">Envie uma mensagem abaixo para conversar diretamente sobre esta negociação.</p>
+                    </div>
+                {% endfor %}
+            </div>
+
+            <div class="card-footer bg-white p-3">
+                <form method="post" class="d-flex gap-2 align-items-end">
+                    {% csrf_token %}
+                    <div class="flex-grow-1">
+                        {{ form.conteudo }}
+                    </div>
+                    <button type="submit" class="btn btn-success px-4 py-2">
+                        <i class="bi bi-send-fill me-1"></i> Enviar
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const chatBox = document.getElementById("chatBox");
+    if (chatBox) {
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+  });
+</script>
+{% endblock %}

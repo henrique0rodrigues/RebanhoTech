@@ -86,7 +86,7 @@
 
                     <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top text-muted small">
                         <span><i class="bi bi-person me-1"></i>{{ anuncio.vendedor.first_name|default:anuncio.vendedor.username }}</span>
-                        <span><i class="bi bi-clock me-1"></i>{{ anuncio.data_publicacao|naturaltime }}</span>
+                        <span><i class="bi bi-clock me-1"></i>Há {{ anuncio.data_publicacao|timesince }}</span>
                     </div>
                 </div>
             </div>

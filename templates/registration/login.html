@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Entrar - RebanhoTech{% endblock %}
 
@@ -8,10 +9,8 @@
         <div class="card shadow-sm border-0 rounded-4">
             <div class="card-body p-4 p-md-5">
                 <div class="text-center mb-4">
-                    <div class="d-inline-flex align-items-center justify-content-center bg-success-subtle text-success rounded-circle mb-3" style="width: 64px; height: 64px;">
-                        <i class="bi bi-box-arrow-in-right fs-2"></i>
-                    </div>
-                    <h3 class="fw-bold">Acessar Sistema</h3>
+                    <img src="{% static 'img/logo_rebanhotech.svg' %}" alt="RebanhoTech" class="mb-3" style="max-height: 105px;">
+                    <h4 class="fw-bold">Acessar Sistema</h4>
                     <p class="text-muted small">Entre com suas credenciais para gerenciar seu rebanho</p>
                 </div>
 
