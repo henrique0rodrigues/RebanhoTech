@@ -1,0 +1,10 @@
+*.sh text eol=lf
+infra/cmds/* text eol=lf
+infra/libs/* text eol=lf
+infra/pg text eol=lf
+infra/sh text eol=lf
+infra/status text eol=lf
+ssl/files/** text eol=lf
+proxy/files/** text eol=lf
+proxy/templates/** text eol=lf
+ssl/templates/** text eol=lf

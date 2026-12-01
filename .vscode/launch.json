@@ -1,0 +1,15 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug projetosd.local",
+      "type": "debugpy",
+      "request": "attach",
+      "connect": { "host": "127.0.0.1", "port": 3000 },
+      "pathMappings": [
+        { "localRoot": "${workspaceFolder}", "remoteRoot": "/code" }
+      ],
+      "justMyCode": true
+    }
+  ]
+}

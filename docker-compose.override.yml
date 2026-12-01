@@ -1,0 +1,17 @@
+# Aplicado automaticamente em desenvolvimento (docker compose up).
+# Expõe as portas para acesso direto, sem passar pelo proxy/SSL.
+services:
+  projetosd_db:
+    ports:
+      - "15433:5432"   # PostgreSQL acessível no host (DBeaver, psql...)
+
+  pgadmin:
+    ports:
+      - "8081:80"      # http://localhost:8081
+
+  web:
+    ports:
+      - "8080:8000"    # http://localhost:8080
+      - "3000:3000"    # debugpy: VS Code → Executar → Iniciar a Depuração (F5)
+    environment:
+      - DEBUGPY_PORT=3000

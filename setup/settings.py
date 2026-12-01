@@ -20,16 +20,38 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
+def read_secret(envvarname, default=None):
+    """
+    Lê um Docker secret. A variável de ambiente <envvarname> aponta para o
+    arquivo (ex.: PG_APP_PASSWORD_FILE=/run/secrets/pgapp_pass), como na infra
+    projetosd. Retorna `default` se a variável não estiver definida.
+    """
+    path = os.environ.get(envvarname)
+    if not path:
+        return default
+    with open(path, encoding='utf-8') as f:
+        return f.read().strip()
+
+
+def env_bool(name, default='False'):
+    return os.environ.get(name, default).strip().lower() in ('1', 'true', 't', 'yes', 'y')
+
+
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get(
+SECRET_KEY = read_secret('SECRET_KEY_FILE') or os.environ.get(
     'SECRET_KEY',
     'django-insecure-n#ex)@i@xvff$86i=$11h0!q$c^*87tz25p+up$u%kn-_d06(n',
 )
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get('DEBUG', 'True') == 'True'
+DEBUG = env_bool('DEBUG', 'True')
 
-ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'testserver']
+ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'testserver', 'web']
+
+# Infra projetosd (docker-compose): domínio principal e subdomínios servidos pelo proxy Nginx
+_domain = os.environ.get('DOMAIN_NAME')
+if _domain:
+    ALLOWED_HOSTS += [_domain, f'.{_domain}']
 
 _extra_hosts = os.environ.get('ALLOWED_HOSTS', '')
 if _extra_hosts:
@@ -113,6 +135,20 @@ DATABASES = {
     }
 }
 
+# Infra projetosd (docker-compose): PostgreSQL no serviço "projetosd_db",
+# senha lida do Docker secret pgapp_pass
+if os.environ.get('PG_APP_USER'):
+    DATABASES['default'] = {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': os.environ.get('PG_APP_DB', 'projetosd'),
+        'USER': os.environ['PG_APP_USER'],
+        'PASSWORD': read_secret('PG_APP_PASSWORD_FILE', ''),
+        'HOST': os.environ.get('PG_HOST', 'projetosd_db'),
+        'PORT': os.environ.get('PG_PORT', '5432'),
+        'CONN_MAX_AGE': 600,
+        'CONN_HEALTH_CHECKS': True,
+    }
+
 # Suporte a PostgreSQL em nuvem (ex: Render, AWS, Heroku, Supabase) via DATABASE_URL
 DATABASE_URL = os.environ.get('DATABASE_URL')
 if DATABASE_URL:
@@ -195,7 +231,7 @@ if EMAIL_HOST:
     EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True') == 'True'
     EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', 'False') == 'True'
     EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
-    EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+    EMAIL_HOST_PASSWORD = read_secret('EMAIL_HOST_PASSWORD_FILE') or os.environ.get('EMAIL_HOST_PASSWORD', '')
     DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'RebanhoTech <noreply@rebanhotech.com>')
 else:
     EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'

@@ -5,3 +5,12 @@ venv/
 credenciais.txt
 entrega.txt
 staticfiles/
+
+# Infra Docker (projetosd)
+.data/
+infra/secrets/
+.env.local
+
+# Chave SSH da VM (slide 8: fica na raiz do projeto, mas NUNCA no git)
+*.pem
+*.pem.pub

@@ -11,3 +11,6 @@ staticfiles/
 *.pdf
 gerar_pdf_manual.py
 credenciais.txt
+.data/
+infra/secrets/
+.env.*

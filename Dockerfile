@@ -6,7 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=8080
 
-WORKDIR /app
+WORKDIR /code
 
 # Instala dependências do sistema necessárias para PostgreSQL (caso precise)
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -26,5 +26,6 @@ RUN python manage.py collectstatic --noinput
 # Expõe a porta padrão do Cloud Run
 EXPOSE 8080
 
-# Executa migrações (se banco configurado) e inicia o servidor Gunicorn na porta $PORT
+# Cloud Run/Render: migra e inicia o Gunicorn na porta $PORT.
+# No docker-compose (infra projetosd) este CMD é substituído por init-services-projetosd-web.sh
 CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn --bind :$PORT --workers 2 --threads 4 --timeout 0 setup.wsgi:application"]
