@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Entrar - RebanhoTech{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-5">
+    <div class="col-md-6 col-lg-4">
+        <div class="card shadow-sm border-0 rounded-4">
+            <div class="card-body p-4 p-md-5">
+                <div class="text-center mb-4">
+                    <img src="{% static 'img/logo_rebanhotech.svg' %}" alt="RebanhoTech" class="mb-3" style="max-height: 105px;">
+                    <h4 class="fw-bold">Acessar Sistema</h4>
+                    <p class="text-muted small">Entre com suas credenciais para gerenciar seu rebanho</p>
+                </div>
+
+                {% if form.errors %}
+                    <div class="alert alert-danger py-2 small" role="alert">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i> Usuário ou senha incorretos.
+                    </div>
+                {% endif %}
+
+                <form method="post" action="{% url 'login' %}">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="id_username" class="form-label fw-semibold">Usuário</label>
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="bi bi-person"></i></span>
+                            <input type="text" name="username" autofocus autofocus autocapitalize="none" autocomplete="username" maxlength="150" required id="id_username" class="form-control" placeholder="Seu nome de usuário">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between">
+                            <label for="id_password" class="form-label fw-semibold">Senha</label>
+                            <a href="{% url 'password_reset' %}" class="small text-decoration-none text-success">Esqueceu a senha?</a>
+                        </div>
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="bi bi-lock"></i></span>
+                            <input type="password" name="password" autocomplete="current-password" required id="id_password" class="form-control" placeholder="Sua senha">
+                        </div>
+                    </div>
+
+                    <div class="d-grid mt-4">
+                        <button type="submit" class="btn btn-success btn-lg">
+                            <i class="bi bi-check2-circle me-1"></i> Entrar
+                        </button>
+                    </div>
+                </form>
+
+                <div class="text-center mt-4 pt-3 border-top">
+                    <p class="text-muted small mb-0">Não possui uma conta? <a href="{% url 'register' %}" class="fw-semibold text-success text-decoration-none">Cadastre-se agora</a></p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
